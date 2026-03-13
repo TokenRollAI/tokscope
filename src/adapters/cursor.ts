@@ -1,13 +1,17 @@
 import { getAppPaths } from "../paths.js";
 import { pathExists } from "../fs-utils.js";
+import type { Adapter, AppPaths, SourceStatus } from "../types.js";
 
-export class CursorAdapter {
-  constructor(paths = getAppPaths()) {
-    this.paths = paths;
-    this.source = "cursor";
-  }
+interface CursorScanState {
+  lastProbeAt?: string;
+}
 
-  async discover() {
+export class CursorAdapter implements Adapter<CursorScanState> {
+  readonly source = "cursor" as const;
+
+  constructor(private readonly paths: AppPaths = getAppPaths()) {}
+
+  async discover(): Promise<SourceStatus> {
     const hasDir = await pathExists(this.paths.cursorDir);
     const hasApiConfig = Boolean(
       process.env.CURSOR_USAGE_URL || process.env.CURSOR_USAGE_FILE || process.env.CURSOR_API_KEY,
@@ -19,18 +23,20 @@ export class CursorAdapter {
       detail: hasApiConfig
         ? "Cursor support needs a configured usage export or Admin API wiring; local precise token parsing is not implemented."
         : hasDir
-          ? "Detected Cursor data directory, but local precise token usage parsing is not implemented."
+          ? "Detected Cursor data directory, but local precise token parsing is not implemented."
           : "No Cursor application support directory found.",
     };
   }
 
-  async scan(previousState = {}) {
-    const status = await this.discover();
+  async scan(previousState: CursorScanState = {}) {
     return {
       source: this.source,
       events: [],
-      nextState: previousState,
-      status,
+      nextState: {
+        ...previousState,
+        lastProbeAt: new Date().toISOString(),
+      },
+      status: await this.discover(),
     };
   }
 }

@@ -2,52 +2,83 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { getAppPaths } from "../paths.js";
 import { pathExists, walkFiles } from "../fs-utils.js";
+import type { Adapter, AdapterScanResult, AppPaths, SourceStatus, UsageEvent } from "../types.js";
 
-function parseSessionMeta(line, filePath) {
+interface CodexSessionMetaPayload {
+  id?: string;
+  cwd?: string;
+}
+
+interface CodexUsage {
+  input_tokens?: number;
+  output_tokens?: number;
+  total_tokens?: number;
+  cached_input_tokens?: number;
+}
+
+interface CodexScanState {
+  offsets?: Record<string, number>;
+  fileMeta?: Record<string, { sessionId: string; projectPath: string }>;
+}
+
+function parseSessionMeta(
+  line: string,
+  filePath: string,
+): { sessionId: string; projectPath: string } | null {
   if (!line.trim()) {
     return null;
   }
 
-  let record;
+  let record: Record<string, unknown>;
   try {
-    record = JSON.parse(line);
+    record = JSON.parse(line) as Record<string, unknown>;
   } catch {
     return null;
   }
 
-  if (record?.type !== "session_meta") {
+  if (record.type !== "session_meta") {
     return null;
   }
 
-  const payload = record.payload ?? {};
+  const payload = (record.payload as CodexSessionMetaPayload | undefined) ?? {};
   return {
     sessionId: payload.id ?? path.basename(filePath, ".jsonl"),
     projectPath: payload.cwd ?? "-",
   };
 }
 
-function parseTokenEvent(line, sessionMeta, filePath) {
+function parseTokenEvent(
+  line: string,
+  sessionMeta: { sessionId: string; projectPath: string } | null,
+  filePath: string,
+): UsageEvent | null {
   if (!line.trim()) {
     return null;
   }
 
-  let record;
+  let record: Record<string, unknown>;
   try {
-    record = JSON.parse(line);
+    record = JSON.parse(line) as Record<string, unknown>;
   } catch {
     return null;
   }
 
-  if (record?.type !== "event_msg" || record?.payload?.type !== "token_count") {
+  const payload = record.payload as
+    | {
+        type?: string;
+        info?: {
+          last_token_usage?: CodexUsage;
+          total_token_usage?: CodexUsage;
+        };
+      }
+    | undefined;
+
+  if (record.type !== "event_msg" || payload?.type !== "token_count") {
     return null;
   }
 
-  const usage =
-    record.payload.info?.last_token_usage ??
-    record.payload.info?.total_token_usage ??
-    null;
-
-  if (!usage || typeof usage !== "object") {
+  const usage = payload.info?.last_token_usage ?? payload.info?.total_token_usage ?? null;
+  if (!usage) {
     return null;
   }
 
@@ -64,7 +95,7 @@ function parseTokenEvent(line, sessionMeta, filePath) {
     source: "codex",
     sessionId: sessionMeta?.sessionId ?? path.basename(filePath, ".jsonl"),
     projectPath: sessionMeta?.projectPath ?? "-",
-    timestamp: record.timestamp ?? null,
+    timestamp: typeof record.timestamp === "string" ? record.timestamp : null,
     inputTokens: Number.isFinite(inputTokens) ? inputTokens : 0,
     outputTokens: Number.isFinite(outputTokens) ? outputTokens : 0,
     totalTokens,
@@ -73,13 +104,12 @@ function parseTokenEvent(line, sessionMeta, filePath) {
   };
 }
 
-export class CodexAdapter {
-  constructor(paths = getAppPaths()) {
-    this.paths = paths;
-    this.source = "codex";
-  }
+export class CodexAdapter implements Adapter<CodexScanState> {
+  readonly source = "codex" as const;
 
-  async discover() {
+  constructor(private readonly paths: AppPaths = getAppPaths()) {}
+
+  async discover(): Promise<SourceStatus> {
     const hasSessionsDir = await pathExists(this.paths.codexSessionsDir);
     const hasDir = hasSessionsDir || (await pathExists(this.paths.codexDir));
 
@@ -90,19 +120,18 @@ export class CodexAdapter {
         ? "Found ~/.codex/sessions JSONL files with token_count events."
         : hasDir
           ? "Detected ~/.codex, but no session transcripts were found."
-        : "No ~/.codex directory found.",
+          : "No ~/.codex directory found.",
     };
   }
 
-  async scan(previousState = {}) {
+  async scan(previousState: CodexScanState = {}): Promise<AdapterScanResult<CodexScanState>> {
     const sessionsDirExists = await pathExists(this.paths.codexSessionsDir);
     if (!sessionsDirExists) {
-      const status = await this.discover();
       return {
         source: this.source,
         events: [],
         nextState: previousState,
-        status,
+        status: await this.discover(),
       };
     }
 
@@ -112,7 +141,7 @@ export class CodexAdapter {
     );
     const offsets = { ...(previousState.offsets ?? {}) };
     const fileMeta = { ...(previousState.fileMeta ?? {}) };
-    const events = [];
+    const events: UsageEvent[] = [];
 
     for (const filePath of files) {
       const raw = await fs.readFile(filePath, "utf8");
@@ -120,7 +149,7 @@ export class CodexAdapter {
       let meta = fileMeta[filePath] ?? null;
 
       if (!meta && lines.length > 0) {
-        meta = parseSessionMeta(lines[0], filePath);
+        meta = parseSessionMeta(lines[0] ?? "", filePath);
         if (meta) {
           fileMeta[filePath] = meta;
         }
@@ -128,16 +157,18 @@ export class CodexAdapter {
 
       const startIndex = Math.min(offsets[filePath] ?? 0, lines.length);
       for (let index = startIndex; index < lines.length; index += 1) {
+        const line = lines[index] ?? "";
+
         if (!meta) {
-          const nextMeta = parseSessionMeta(lines[index], filePath);
-          if (nextMeta) {
-            meta = nextMeta;
-            fileMeta[filePath] = nextMeta;
+          const discoveredMeta = parseSessionMeta(line, filePath);
+          if (discoveredMeta) {
+            meta = discoveredMeta;
+            fileMeta[filePath] = discoveredMeta;
             continue;
           }
         }
 
-        const event = parseTokenEvent(lines[index], meta, filePath);
+        const event = parseTokenEvent(line, meta, filePath);
         if (event) {
           events.push(event);
         }
@@ -146,20 +177,15 @@ export class CodexAdapter {
       offsets[filePath] = lines.length;
     }
 
-    const status = {
-      source: this.source,
-      status: "supported",
-      detail: `Scanned ${files.length} Codex session files.`,
-    };
-
     return {
       source: this.source,
       events,
-      nextState: {
-        offsets,
-        fileMeta,
+      nextState: { offsets, fileMeta },
+      status: {
+        source: this.source,
+        status: "supported" as const,
+        detail: `Scanned ${files.length} Codex session files.`,
       },
-      status,
     };
   }
 }

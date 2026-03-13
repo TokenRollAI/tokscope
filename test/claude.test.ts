@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import { claudeInternals } from "../src/adapters/claude.js";
 
 test("parseUsageRecord extracts Claude usage fields", () => {

@@ -1,18 +1,53 @@
 {
-  "name": "ai-coding-token-count",
-  "version": "0.1.0",
-  "description": "Local token usage monitor for AI coding tools",
+  "name": "tokscope",
+  "version": "0.2.0",
+  "description": "Terminal token monitor for local AI coding tools",
   "type": "module",
   "bin": {
-    "ai-token": "./src/cli.js"
+    "tokscope": "./dist/cli.js"
   },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "llmdoc",
+    "README.md",
+    "README.en.md",
+    "README.zh-CN.md"
+  ],
   "scripts": {
-    "monitor": "node ./src/cli.js monitor",
-    "scan": "node ./src/cli.js scan",
-    "sources": "node ./src/cli.js sources",
-    "test": "node --test"
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist",
+    "prepare": "npm run build",
+    "prepack": "npm run clean && npm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test test/**/*.test.ts",
+    "monitor": "node --import tsx ./src/cli.ts monitor",
+    "scan": "node --import tsx ./src/cli.ts scan",
+    "sources": "node --import tsx ./src/cli.ts sources",
+    "publish:npm": "npm publish --access public"
+  },
+  "keywords": [
+    "ai",
+    "tokens",
+    "monitor",
+    "codex",
+    "claude",
+    "cursor",
+    "antigravity",
+    "tui",
+    "cli"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=20.11"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.5",
+    "typescript": "^5.8.2"
   }
 }

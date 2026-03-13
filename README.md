@@ -1,25 +1,37 @@
-# AI Token Monitor
+# Tokscope
 
-Local terminal monitor for AI coding tool token usage.
+English | [简体中文](./README.zh-CN.md)
 
-## Commands
+Tokscope is a terminal token monitor for local AI coding tools.
+
+Tokscope 是一个面向本地 AI coding 工具的终端 token 监控器。
+
+## Highlights | 特性
+
+- `npx tokscope monitor` to launch a live TUI dashboard
+- Exact local usage parsing for Claude and Codex
+- Explicit support-state reporting for Cursor and Antigravity
+- TypeScript codebase with unit tests
+- `llmdoc/` included for project context and release workflows
+
+## Quick Start | 快速开始
 
 ```bash
-npm run scan
-npm run scan -- --json
-npm run sources
-npm run monitor
+npx tokscope monitor
+npx tokscope scan --json
+npx tokscope sources
 ```
 
-## Scope
+## Publish to npm | 发布到 npm
 
-- Claude: parses `~/.claude/projects/**/*.jsonl` and aggregates exact token usage.
-- Codex: parses `~/.codex/sessions/**/*.jsonl` and aggregates exact token usage from `token_count` events.
-- Cursor: detects local data presence and reports unsupported precise-token status. v1 reserves support for Admin API or exported usage snapshots.
-- Antigravity: detects local install data and extracts experimental quota snapshots such as `remainingFraction` when available, but does not claim exact local token counts.
+```bash
+npm install
+npm run build
+npm publish --access public
+```
 
-## Notes
+## Docs | 文档
 
-- The tool stores its own scan state in `~/.ai-token-monitor/state.json`.
-- v1 is macOS-oriented and uses passive log reading only.
-- Cursor/Antigravity do not yet expose reliable local exact-token logs on this machine, so they are surfaced with explicit support-state messaging instead of guessed numbers.
+- English guide: [README.en.md](./README.en.md)
+- 中文说明: [README.zh-CN.md](./README.zh-CN.md)
+- Project docs: [llmdoc/index.md](./llmdoc/index.md)

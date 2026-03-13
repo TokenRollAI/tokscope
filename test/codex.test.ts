@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import { codexInternals } from "../src/adapters/codex.js";
 
 test("parseSessionMeta extracts Codex session identity", () => {
@@ -36,7 +36,11 @@ test("parseTokenEvent extracts incremental Codex token usage", () => {
   });
 
   assert.deepEqual(
-    codexInternals.parseTokenEvent(line, { sessionId: "codex-session-1", projectPath: "/tmp/project" }, "/tmp/file.jsonl"),
+    codexInternals.parseTokenEvent(
+      line,
+      { sessionId: "codex-session-1", projectPath: "/tmp/project" },
+      "/tmp/file.jsonl",
+    ),
     {
       source: "codex",
       sessionId: "codex-session-1",

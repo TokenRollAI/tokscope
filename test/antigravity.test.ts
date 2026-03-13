@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import { antigravityInternals } from "../src/adapters/antigravity.js";
 
 test("extractRemainingFraction reads Antigravity quota snapshot", () => {
