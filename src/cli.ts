@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import readline from "node:readline";
 import { collectUsage, getSourceStatuses } from "./collector.js";
-import { renderJsonSummary, renderMonitor, renderMonitorCleanup, renderTextSummary } from "./render.js";
+import { launchMonitor } from "./monitor-ui.js";
+import { renderJsonSummary, renderTextSummary } from "./render.js";
 
 async function runScan(args: string[]): Promise<void> {
   const json = args.includes("--json");
@@ -19,56 +19,7 @@ async function runSources(): Promise<void> {
 async function runMonitor(args: string[]): Promise<void> {
   const intervalSeconds = Number(args[0] ?? "5");
   const intervalMs = Number.isFinite(intervalSeconds) && intervalSeconds > 0 ? intervalSeconds * 1000 : 5000;
-
-  const refresh = async () => {
-    const { summary, statuses } = await collectUsage();
-    process.stdout.write(renderMonitor(summary, statuses, new Date(), process.stdout.columns ?? 120));
-  };
-
-  const cleanup = () => {
-    process.stdout.write(renderMonitorCleanup());
-  };
-
-  const exit = (code = 0) => {
-    clearInterval(timer);
-    cleanup();
-    if (process.stdin.isTTY) {
-      process.stdin.setRawMode(false);
-    }
-    process.stdin.pause();
-    process.exit(code);
-  };
-
-  await refresh();
-
-  const timer = setInterval(() => {
-    refresh().catch((error: unknown) => {
-      cleanup();
-      process.stderr.write(`${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);
-    });
-  }, intervalMs);
-
-  if (process.stdin.isTTY) {
-    readline.emitKeypressEvents(process.stdin);
-    process.stdin.setRawMode(true);
-    process.stdin.resume();
-    process.stdin.on("keypress", (_, key) => {
-      if (key.name === "q" || (key.ctrl && key.name === "c")) {
-        exit(0);
-        return;
-      }
-
-      if (key.name === "r") {
-        refresh().catch((error: unknown) => {
-          cleanup();
-          process.stderr.write(`${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);
-        });
-      }
-    });
-  }
-
-  process.on("SIGINT", () => exit(0));
-  process.on("SIGTERM", () => exit(0));
+  await launchMonitor(intervalMs);
 }
 
 function printHelp(): void {
