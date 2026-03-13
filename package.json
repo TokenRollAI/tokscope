@@ -49,5 +49,9 @@
     "@types/node": "^24.0.0",
     "tsx": "^4.20.5",
     "typescript": "^5.8.2"
+  },
+  "dependencies": {
+    "@types/blessed": "^0.1.27",
+    "blessed": "^0.1.81"
   }
 }

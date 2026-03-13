@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { renderMonitor, renderTextSummary } from "../src/render.js";
+import { buildSessionTable, buildSourceTable, buildTrendLines } from "../src/monitor-ui.js";
+import { renderTextSummary } from "../src/render.js";
 import type { SourceStatus, UsageSummary } from "../src/types.js";
 
 const summary: UsageSummary = {
@@ -47,30 +48,29 @@ test("renderTextSummary includes totals and source states", () => {
   assert.match(output, /codex: supported/);
 });
 
-test("renderMonitor includes branded TUI sections", () => {
-  const output = renderMonitor(summary, statuses, new Date("2026-03-13T11:00:00.000Z"), 120);
-  assert.match(output, /TOKSCOPE/);
-  assert.match(output, /Recent trend/);
-  assert.match(output, /Sessions/);
-  assert.match(output, /Sources/);
+test("buildTrendLines includes sparkline and day summaries", () => {
+  const lines = buildTrendLines(summary);
+  assert.match(lines[0] ?? "", /Recent trend/);
+  assert.match(lines[1] ?? "", /2026-03-07/);
 });
 
-test("renderMonitor keeps source detail readable on narrow terminals", () => {
-  const output = renderMonitor(
-    summary,
-    [
-      ...statuses,
-      {
-        source: "antigravity",
-        status: "detected_unsupported",
-        detail:
-          "Detected Antigravity logs. Recent local activity at 2026-03-13T16:32:31.739Z (streamGenerateContent request). Precise token usage is not exposed locally.",
-      },
-    ],
-    new Date("2026-03-13T11:00:00.000Z"),
-    80,
-  );
+test("buildSessionTable includes header and session row", () => {
+  const table = buildSessionTable(summary);
+  assert.deepEqual(table[0], ["Source", "Project", "Total", "Last activity"]);
+  assert.equal(table[1]?.[0], "codex");
+});
 
-  assert.match(output, /antigravity\s+detected_unsupported/);
-  assert.match(output, /Detected Antigravity logs/);
+test("buildSourceTable preserves full source detail text", () => {
+  const table = buildSourceTable([
+    ...statuses,
+    {
+      source: "antigravity",
+      status: "detected_unsupported",
+      detail:
+        "Detected Antigravity logs. Recent local activity at 2026-03-13T16:32:31.739Z (streamGenerateContent request). Precise token usage is not exposed locally.",
+    },
+  ]);
+
+  assert.equal(table[3]?.[0], "antigravity");
+  assert.match(table[3]?.[2] ?? "", /Detected Antigravity logs/);
 });
