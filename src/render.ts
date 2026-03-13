@@ -17,6 +17,8 @@ const COLORS = {
   bgBlue: "\u001B[44m",
 } as const;
 
+const ANSI_PATTERN = /\u001B\[[0-9;?]*[ -/]*[@-~]/g;
+
 function color(text: string, ...tokens: string[]): string {
   return `${tokens.join("")}${text}${COLORS.reset}`;
 }
@@ -27,6 +29,28 @@ function formatNumber(value: number): string {
 
 function pad(value: string, length: number): string {
   return value.padEnd(length, " ");
+}
+
+function padStart(value: string, length: number): string {
+  return value.padStart(length, " ");
+}
+
+function stripAnsi(value: string): string {
+  return value.replace(ANSI_PATTERN, "");
+}
+
+function visibleLength(value: string): number {
+  return stripAnsi(value).length;
+}
+
+function truncateVisible(value: string, length: number): string {
+  const plain = stripAnsi(value);
+  return truncate(plain, length);
+}
+
+function fitVisible(value: string, length: number, align: "left" | "right" = "left"): string {
+  const plain = truncateVisible(value, length);
+  return align === "right" ? padStart(plain, length) : pad(plain, length);
 }
 
 function truncate(value: string, length: number): string {
@@ -68,9 +92,10 @@ function renderCard(title: string, value: string, note: string, width: number): 
   const innerWidth = Math.max(width - 2, 10);
   const top = `┌${"─".repeat(innerWidth)}┐`;
   const bottom = `└${"─".repeat(innerWidth)}┘`;
-  const titleLine = `│ ${truncate(color(title, COLORS.dim), innerWidth - 1).padEnd(innerWidth - 1)}│`;
-  const valueLine = `│ ${truncate(color(value, COLORS.bold, COLORS.white), innerWidth - 1).padEnd(innerWidth - 1)}│`;
-  const noteLine = `│ ${truncate(note, innerWidth - 1).padEnd(innerWidth - 1)}│`;
+  const contentWidth = innerWidth - 1;
+  const titleLine = `│ ${color(fitVisible(title, contentWidth), COLORS.dim)}│`;
+  const valueLine = `│ ${color(fitVisible(value, contentWidth), COLORS.bold, COLORS.white)}│`;
+  const noteLine = `│ ${fitVisible(note, contentWidth)}│`;
   return [top, titleLine, valueLine, noteLine, bottom];
 }
 
@@ -99,11 +124,14 @@ function sessionAccent(source: SessionSummary["source"]): string {
 }
 
 function renderSessionRow(session: SessionSummary, width: number): string {
-  const source = color(pad(session.source.toUpperCase(), 7), sessionAccent(session.source), COLORS.bold);
-  const projectWidth = Math.max(16, width - 52);
-  const project = pad(truncate(shortenProjectPath(session.projectPath), projectWidth), projectWidth);
-  const total = pad(formatNumber(session.totalTokens), 14);
-  const last = formatTimestamp(session.lastActivityAt);
+  const sourceWidth = 7;
+  const totalWidth = 14;
+  const lastWidth = Math.min(24, Math.max(16, width - 52));
+  const projectWidth = Math.max(12, width - sourceWidth - totalWidth - lastWidth - 3);
+  const source = color(fitVisible(session.source.toUpperCase(), sourceWidth), sessionAccent(session.source), COLORS.bold);
+  const project = fitVisible(shortenProjectPath(session.projectPath), projectWidth);
+  const total = fitVisible(formatNumber(session.totalTokens), totalWidth, "right");
+  const last = fitVisible(formatTimestamp(session.lastActivityAt), lastWidth);
   return `${source} ${project} ${color(total, COLORS.white)} ${color(last, COLORS.dim)}`;
 }
 
@@ -168,6 +196,7 @@ export function renderMonitor(
 ): string {
   const width = Math.max(terminalWidth, 96);
   const cardWidth = Math.floor((width - 6) / 3);
+  const tableWidth = Math.min(width, 100);
   const cards = mergeColumns([
     renderCard("Today total", `${formatNumber(summary.todayTotals.totalTokens)} tokens`, "Across supported sources", cardWidth),
     renderCard("Input / Output", `${formatNumber(summary.todayTotals.inputTokens)} / ${formatNumber(summary.todayTotals.outputTokens)}`, "Prompt and completion", cardWidth),
@@ -189,22 +218,25 @@ export function renderMonitor(
   }
   lines.push("");
   lines.push(color("Sessions", COLORS.bold));
-  lines.push(color("SOURCE  PROJECT                              TOTAL          LAST ACTIVITY", COLORS.dim));
-  lines.push(color("─".repeat(Math.min(width, 100)), COLORS.gray));
+  lines.push(color(fitVisible("SOURCE  PROJECT                              TOTAL          LAST ACTIVITY", tableWidth), COLORS.dim));
+  lines.push(color("─".repeat(tableWidth), COLORS.gray));
 
   if (summary.sessions.length === 0) {
     lines.push("No supported usage records found yet.");
   } else {
     for (const session of summary.sessions.slice(0, 12)) {
-      lines.push(renderSessionRow(session, Math.min(width, 100)));
+      lines.push(renderSessionRow(session, tableWidth));
     }
   }
 
   lines.push("");
   lines.push(color("Sources", COLORS.bold));
   for (const status of statuses) {
+    const sourceWidth = 12;
+    const stateWidth = 22;
+    const detailWidth = Math.max(12, width - sourceWidth - stateWidth - 4);
     lines.push(
-      `${statusGlyph(status.status)} ${pad(status.source, 12)} ${pad(status.status, 22)} ${truncate(status.detail, width - 40)}`,
+      `${statusGlyph(status.status)} ${fitVisible(status.source, sourceWidth)} ${fitVisible(status.status, stateWidth)} ${fitVisible(status.detail, detailWidth)}`,
     );
   }
 
