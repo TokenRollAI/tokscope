@@ -1,0 +1,18 @@
+{
+  "name": "ai-coding-token-count",
+  "version": "0.1.0",
+  "description": "Local token usage monitor for AI coding tools",
+  "type": "module",
+  "bin": {
+    "ai-token": "./src/cli.js"
+  },
+  "scripts": {
+    "monitor": "node ./src/cli.js monitor",
+    "scan": "node ./src/cli.js scan",
+    "sources": "node ./src/cli.js sources",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
