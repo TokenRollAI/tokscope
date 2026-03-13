@@ -54,3 +54,23 @@ test("renderMonitor includes branded TUI sections", () => {
   assert.match(output, /Sessions/);
   assert.match(output, /Sources/);
 });
+
+test("renderMonitor keeps source detail readable on narrow terminals", () => {
+  const output = renderMonitor(
+    summary,
+    [
+      ...statuses,
+      {
+        source: "antigravity",
+        status: "detected_unsupported",
+        detail:
+          "Detected Antigravity logs. Recent local activity at 2026-03-13T16:32:31.739Z (streamGenerateContent request). Precise token usage is not exposed locally.",
+      },
+    ],
+    new Date("2026-03-13T11:00:00.000Z"),
+    80,
+  );
+
+  assert.match(output, /antigravity\s+detected_unsupported/);
+  assert.match(output, /Detected Antigravity logs/);
+});
