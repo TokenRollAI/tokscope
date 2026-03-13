@@ -1,7 +1,9 @@
 import { getAppPaths } from "./paths.js";
 import { readJsonIfExists, writeJson } from "./fs-utils.js";
+import { createEmptyTotals } from "./aggregate.js";
+import type { AppState } from "./types.js";
 
-const DEFAULT_STATE = {
+export const DEFAULT_STATE: AppState = {
   version: 1,
   sources: {},
   aggregate: {
@@ -11,9 +13,9 @@ const DEFAULT_STATE = {
   },
 };
 
-export async function loadState() {
+export async function loadState(): Promise<AppState> {
   const { stateFile } = getAppPaths();
-  const state = await readJsonIfExists(stateFile, DEFAULT_STATE);
+  const state = await readJsonIfExists<AppState>(stateFile, DEFAULT_STATE);
 
   if (!state || typeof state !== "object") {
     return structuredClone(DEFAULT_STATE);
@@ -35,11 +37,27 @@ export async function loadState() {
                 ? state.aggregate.dailyTotals
                 : {},
           }
-        : structuredClone(DEFAULT_STATE.aggregate),
+        : {
+            initialized: false,
+            sessions: {},
+            dailyTotals: {},
+          },
   };
 }
 
-export async function saveState(state) {
+export async function saveState(state: AppState): Promise<void> {
   const { stateFile } = getAppPaths();
   await writeJson(stateFile, state);
+}
+
+export function createFreshAggregateState(): AppState["aggregate"] {
+  return {
+    initialized: false,
+    sessions: {},
+    dailyTotals: {},
+  };
+}
+
+export function cloneDefaultDayTotals() {
+  return createEmptyTotals();
 }

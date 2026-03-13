@@ -2,8 +2,23 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { getAppPaths } from "../paths.js";
 import { pathExists, walkFiles } from "../fs-utils.js";
+import type { Adapter, AppPaths, SourceStatus } from "../types.js";
 
-function extractRemainingFraction(raw) {
+interface AntigravityQuotaSnapshot {
+  filePath: string;
+  mtimeMs: number;
+  remainingFraction: number;
+}
+
+interface AntigravityScanState {
+  latestQuotaSnapshot?: {
+    filePath: string;
+    remainingFraction: number;
+    observedAt: string;
+  };
+}
+
+function extractRemainingFraction(raw: string): number | null {
   const match = raw.match(/"remainingFraction"\s*:\s*([0-9.]+)/);
   if (!match) {
     return null;
@@ -13,7 +28,9 @@ function extractRemainingFraction(raw) {
   return Number.isFinite(value) ? value : null;
 }
 
-async function getLatestRemainingFractionSnapshot(crashpadDir) {
+async function getLatestRemainingFractionSnapshot(
+  crashpadDir: string,
+): Promise<AntigravityQuotaSnapshot | null> {
   const exists = await pathExists(crashpadDir);
   if (!exists) {
     return null;
@@ -24,7 +41,7 @@ async function getLatestRemainingFractionSnapshot(crashpadDir) {
     return null;
   }
 
-  let latestSnapshot = null;
+  let latestSnapshot: AntigravityQuotaSnapshot | null = null;
 
   for (const filePath of files) {
     const stats = await fs.stat(filePath);
@@ -47,13 +64,12 @@ async function getLatestRemainingFractionSnapshot(crashpadDir) {
   return latestSnapshot;
 }
 
-export class AntigravityAdapter {
-  constructor(paths = getAppPaths()) {
-    this.paths = paths;
-    this.source = "antigravity";
-  }
+export class AntigravityAdapter implements Adapter<AntigravityScanState> {
+  readonly source = "antigravity" as const;
 
-  async discover() {
+  constructor(private readonly paths: AppPaths = getAppPaths()) {}
+
+  async discover(): Promise<SourceStatus> {
     const hasInstall =
       (await pathExists(this.paths.antigravityDir)) ||
       (await pathExists(this.paths.antigravityAppSupportDir)) ||
@@ -71,8 +87,7 @@ export class AntigravityAdapter {
     };
   }
 
-  async scan(previousState = {}) {
-    const status = await this.discover();
+  async scan(previousState: AntigravityScanState = {}) {
     const snapshot = await getLatestRemainingFractionSnapshot(this.paths.antigravityCrashpadDir);
 
     return {
@@ -88,7 +103,7 @@ export class AntigravityAdapter {
             },
           }
         : previousState,
-      status,
+      status: await this.discover(),
     };
   }
 }

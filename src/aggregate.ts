@@ -1,6 +1,7 @@
 import { getRecentDayKeys, toDayKey } from "./time.js";
+import type { SessionSummary, UsageEvent, UsageSummary, UsageTotals } from "./types.js";
 
-function createEmptyTotals() {
+export function createEmptyTotals(): UsageTotals {
   return {
     inputTokens: 0,
     outputTokens: 0,
@@ -10,7 +11,7 @@ function createEmptyTotals() {
   };
 }
 
-function mergeTotals(target, event) {
+export function mergeTotals(target: UsageTotals, event: Partial<UsageTotals>): void {
   target.inputTokens += event.inputTokens ?? 0;
   target.outputTokens += event.outputTokens ?? 0;
   target.totalTokens += event.totalTokens ?? 0;
@@ -18,11 +19,11 @@ function mergeTotals(target, event) {
   target.cacheReadTokens += event.cacheReadTokens ?? 0;
 }
 
-export function aggregateUsage(events, now = Date.now()) {
+export function aggregateUsage(events: UsageEvent[], now: number = Date.now()): UsageSummary {
   const todayKey = toDayKey(now);
   const recentDays = getRecentDayKeys(7, now);
-  const bySession = new Map();
-  const byDay = new Map(recentDays.map((key) => [key, createEmptyTotals()]));
+  const bySession = new Map<string, SessionSummary>();
+  const byDay = new Map<string, UsageTotals>(recentDays.map((key) => [key, createEmptyTotals()]));
   const todayTotals = createEmptyTotals();
 
   for (const event of events) {
@@ -33,15 +34,18 @@ export function aggregateUsage(events, now = Date.now()) {
       {
         source: event.source,
         sessionId: event.sessionId,
-        projectPath: event.projectPath ?? "-",
-        lastActivityAt: event.timestamp ?? null,
+        projectPath: event.projectPath,
+        lastActivityAt: event.timestamp,
         ...createEmptyTotals(),
       };
 
     mergeTotals(existingSession, event);
 
-    if (!existingSession.lastActivityAt || new Date(event.timestamp) > new Date(existingSession.lastActivityAt)) {
-      existingSession.lastActivityAt = event.timestamp ?? existingSession.lastActivityAt;
+    if (
+      !existingSession.lastActivityAt ||
+      new Date(event.timestamp ?? 0).getTime() > new Date(existingSession.lastActivityAt).getTime()
+    ) {
+      existingSession.lastActivityAt = event.timestamp;
     }
 
     bySession.set(sessionKey, existingSession);
@@ -50,7 +54,7 @@ export function aggregateUsage(events, now = Date.now()) {
       byDay.set(dayKey, createEmptyTotals());
     }
 
-    mergeTotals(byDay.get(dayKey), event);
+    mergeTotals(byDay.get(dayKey) as UsageTotals, event);
 
     if (dayKey === todayKey) {
       mergeTotals(todayTotals, event);
@@ -65,9 +69,9 @@ export function aggregateUsage(events, now = Date.now()) {
       const rightTime = right.lastActivityAt ? new Date(right.lastActivityAt).getTime() : 0;
       return rightTime - leftTime;
     }),
-    dailyTotals: recentDays.map((key) => ({
-      day: key,
-      ...byDay.get(key),
+    dailyTotals: recentDays.map((day) => ({
+      day,
+      ...(byDay.get(day) ?? createEmptyTotals()),
     })),
   };
 }

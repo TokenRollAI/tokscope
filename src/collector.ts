@@ -1,26 +1,10 @@
+import { createEmptyTotals, mergeTotals } from "./aggregate.js";
 import { createAdapters } from "./adapters/index.js";
 import { loadState, saveState } from "./state-store.js";
 import { getRecentDayKeys, toDayKey } from "./time.js";
+import type { AppState, SourceStatus, UsageEvent, UsageSummary, UsageTotals } from "./types.js";
 
-function createEmptyTotals() {
-  return {
-    inputTokens: 0,
-    outputTokens: 0,
-    totalTokens: 0,
-    cacheCreationTokens: 0,
-    cacheReadTokens: 0,
-  };
-}
-
-function mergeTotals(target, event) {
-  target.inputTokens += event.inputTokens ?? 0;
-  target.outputTokens += event.outputTokens ?? 0;
-  target.totalTokens += event.totalTokens ?? 0;
-  target.cacheCreationTokens += event.cacheCreationTokens ?? 0;
-  target.cacheReadTokens += event.cacheReadTokens ?? 0;
-}
-
-function applyEventsToAggregate(aggregate, events) {
+function applyEventsToAggregate(aggregate: AppState["aggregate"], events: UsageEvent[]): void {
   for (const event of events) {
     const sessionKey = `${event.source}::${event.sessionId}`;
     const session =
@@ -29,13 +13,16 @@ function applyEventsToAggregate(aggregate, events) {
         source: event.source,
         sessionId: event.sessionId,
         projectPath: event.projectPath ?? "-",
-        lastActivityAt: event.timestamp ?? null,
+        lastActivityAt: event.timestamp,
         ...createEmptyTotals(),
       };
 
     mergeTotals(session, event);
-    if (!session.lastActivityAt || new Date(event.timestamp) > new Date(session.lastActivityAt)) {
-      session.lastActivityAt = event.timestamp ?? session.lastActivityAt;
+    if (
+      !session.lastActivityAt ||
+      new Date(event.timestamp ?? 0).getTime() > new Date(session.lastActivityAt).getTime()
+    ) {
+      session.lastActivityAt = event.timestamp;
     }
     aggregate.sessions[sessionKey] = session;
 
@@ -46,7 +33,7 @@ function applyEventsToAggregate(aggregate, events) {
   }
 }
 
-function summarizeAggregate(aggregate, now = Date.now()) {
+function summarizeAggregate(aggregate: AppState["aggregate"], now: number = Date.now()): UsageSummary {
   const todayKey = toDayKey(now);
   const recentKeys = getRecentDayKeys(7, now);
   const todayTotals = aggregate.dailyTotals[todayKey] ?? createEmptyTotals();
@@ -66,11 +53,11 @@ function summarizeAggregate(aggregate, now = Date.now()) {
   };
 }
 
-export async function collectUsage() {
+export async function collectUsage(): Promise<{ summary: UsageSummary; statuses: SourceStatus[] }> {
   const adapters = createAdapters();
   const state = await loadState();
-  const statuses = [];
-  const nextState = {
+  const statuses: SourceStatus[] = [];
+  const nextState: AppState = {
     version: 1,
     sources: { ...state.sources },
     aggregate: {
@@ -95,7 +82,7 @@ export async function collectUsage() {
   return { summary: summarizeAggregate(nextState.aggregate), statuses };
 }
 
-export async function getSourceStatuses() {
+export async function getSourceStatuses(): Promise<SourceStatus[]> {
   const adapters = createAdapters();
   return Promise.all(adapters.map((adapter) => adapter.discover()));
 }

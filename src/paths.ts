@@ -1,7 +1,8 @@
 import os from "node:os";
 import path from "node:path";
+import type { AppPaths } from "./types.js";
 
-export function expandHome(inputPath) {
+export function expandHome(inputPath: string): string {
   if (!inputPath.startsWith("~")) {
     return inputPath;
   }
@@ -9,9 +10,9 @@ export function expandHome(inputPath) {
   return path.join(os.homedir(), inputPath.slice(1));
 }
 
-export function getAppPaths() {
+export function getAppPaths(): AppPaths {
   const home = os.homedir();
-  const dataDir = path.join(home, ".ai-token-monitor");
+  const dataDir = path.join(home, ".tokscope");
 
   return {
     home,
