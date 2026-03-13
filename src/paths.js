@@ -19,6 +19,7 @@ export function getAppPaths() {
     stateFile: path.join(dataDir, "state.json"),
     claudeProjectsDir: path.join(home, ".claude", "projects"),
     codexDir: path.join(home, ".codex"),
+    codexSessionsDir: path.join(home, ".codex", "sessions"),
     codexLogFile: path.join(home, ".codex", "log", "codex-tui.log"),
     cursorDir: path.join(home, "Library", "Application Support", "Cursor"),
     cursorGlobalStorageDir: path.join(
@@ -28,6 +29,24 @@ export function getAppPaths() {
       "Cursor",
       "User",
       "globalStorage",
+    ),
+    antigravityDir: path.join(home, ".antigravity"),
+    antigravityGeminiDir: path.join(home, ".gemini", "antigravity"),
+    antigravityAppSupportDir: path.join(home, "Library", "Application Support", "Antigravity"),
+    antigravityCrashpadDir: path.join(
+      home,
+      "Library",
+      "Application Support",
+      "Antigravity",
+      "Crashpad",
+      "pending",
+    ),
+    antigravityLogsDir: path.join(
+      home,
+      "Library",
+      "Application Support",
+      "Antigravity",
+      "logs",
     ),
   };
 }
